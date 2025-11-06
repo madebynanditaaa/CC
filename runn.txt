@@ -1,0 +1,31 @@
+a#######################
+flex a.l
+gcc lex.yy.c -o a
+a a.c
+
+b#######################
+flex b.l
+gcc lex.yy.c -o b
+b
+
+
+c#######################
+bison -dy c.y
+flex c.l
+gcc lex.yy.c y.tab.c -o c
+c
+
+
+d######################
+bison -dy d.y
+flex d.l
+gcc lex.yy.c y.tab.c -o d
+d
+Enter an arithmetic expression (e.g. a = b + c * d):
+a = b + c * d
+t1 = b
+t2 = c
+t3 = d
+t4 = t2 * t3
+t5 = t1 + t4
+a = t5

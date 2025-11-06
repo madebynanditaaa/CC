@@ -1,0 +1,268 @@
+a#######################
+flex a.l
+gcc lex.yy.c -o a
+a a.c
+
+---------------- a.l ----------------
+%{
+#include <stdio.h>
+#include <string.h>
+
+int comments = 0, keywords = 0, identifiers = 0, words = 0, lines = 0, spaces = 0;
+
+// C keywords list
+char *keyword[] = {
+    "auto","break","case","char","const","continue","default","do","double",
+    "else","enum","extern","float","for","goto","if","int","long",
+    "register","return","short","signed","sizeof","static","struct",
+    "switch","typedef","union","unsigned","void","volatile","while"
+};
+%}
+
+%%
+"//".*                  { comments++; }
+"/*"([^*]|\*+[^*/])*"*/" { comments++; }
+[ \t]+                  { spaces++; }
+\n                      { lines++; }
+[a-zA-Z_][a-zA-Z0-9_]*  {
+                            int i, flag=0;
+                            for(i=0;i<32;i++){
+                                if(strcmp(keyword[i],yytext)==0){
+                                    keywords++; flag=1; break;
+                                }
+                            }
+                            if(!flag) identifiers++;
+                            words++;
+                        }
+.                       ;
+%%
+
+int main(int argc, char *argv[])
+{
+    if(argc < 2){
+        printf("Usage: %s <filename>\n", argv[0]);
+        return 1;
+    }
+    yyin = fopen(argv[1],"r");
+    yylex();
+    fclose(yyin);
+
+    printf("Lines: %d\nSpaces: %d\nWords: %d\nKeywords: %d\nIdentifiers: %d\nComments: %d\n",
+           lines, spaces, words, keywords, identifiers, comments);
+    return 0;
+}
+
+int yywrap(void) {
+    return 1;
+}
+
+---------------- a.c ----------------
+#include <stdio.h>
+int main() {
+    int a = 10;
+    int b = 20;
+    // This is a comment
+    /* Multi-line
+       comment */
+    int sum = a + b;
+    printf("Sum = %d\n", sum);
+    return 0;
+}
+
+----------------------------------------------------------
+
+b#######################
+flex b.l
+gcc lex.yy.c -o b
+b
+
+---------------- b.l ----------------
+%option noyywrap
+%{
+#include <stdio.h>
+#include <stdlib.h>
+%}
+
+%%
+[0-9]+  {
+            int num = atoi(yytext);
+            printf("Decimal: %s → Hexadecimal: %X\n", yytext, num);
+        }
+\n       ;
+.        ;
+%%
+
+int main()
+{
+    printf("Enter decimal numbers (Ctrl+Z to end):\n");
+    yylex();
+    return 0;
+}
+
+----------------------------------------------------------
+
+c#######################
+bison -dy c.y
+flex c.l
+gcc lex.yy.c y.tab.c -o c
+c
+
+---------------- c.l ----------------
+%{
+#include "y.tab.h"
+%}
+
+%%
+
+[0-9]+      { yylval.val = atoi(yytext); return NUMBER; }
+[ \t\n]     ;
+.           { return yytext[0]; }
+
+%%
+
+int yywrap() { return 1; }
+
+---------------- c.y ----------------
+%{
+#include <stdio.h>
+#include <stdlib.h>
+
+int yylex();
+int yyerror(const char *s);
+int result;
+%}
+
+%union {
+    int val;
+}
+
+%token <val> NUMBER
+%type <val> E
+
+%%
+
+input: E { result = $1; };
+
+E : E E '+'   { $$ = $1 + $2; }
+  | E E '-'   { $$ = $1 - $2; }
+  | E E '*'   { $$ = $1 * $2; }
+  | E E '/'   { $$ = $1 / $2; }
+  | NUMBER    { $$ = $1; }
+  ;
+
+%%
+
+int main()
+{
+    printf("Enter postfix expression (space separated):\n");
+    if (yyparse() == 0) {
+        printf("Result = %d\n", result);
+    }
+    return 0;
+}
+
+int yyerror(const char *s)
+{
+    fprintf(stderr, "Error: %s\n", s);
+    exit(1);
+}
+
+---------------- Input ----------------
+10 5 + 2 * 3 -
+---------------- Output ----------------
+Result = 27
+
+----------------------------------------------------------
+
+d######################
+bison -dy d.y
+flex d.l
+gcc lex.yy.c y.tab.c -o d
+d
+Enter an arithmetic expression (e.g. a = b + c * d):
+a = b + c * d
+t1 = b
+t2 = c
+t3 = d
+t4 = t2 * t3
+t5 = t1 + t4
+a = t5
+
+---------------- d.l ----------------
+%{
+#include "y.tab.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifndef strdup
+char *strdup(const char *s) {
+    char *d = malloc(strlen(s) + 1);
+    if (d) strcpy(d, s);
+    return d;
+}
+#endif
+%}
+
+%%
+
+[a-zA-Z][a-zA-Z0-9]*   { yylval.str = strdup(yytext); return ID; }
+[0-9]+                 { yylval.str = strdup(yytext); return NUM; }
+[=+\-*/]               { return yytext[0]; }
+[ \t\r\n]+             ;
+.                      ;
+
+%%
+
+int yywrap() { return 1; }
+
+---------------- d.y ----------------
+%{
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int yylex();
+int yyerror(const char *s);
+
+int temp = 1;
+%}
+
+%union {
+    char *str;
+}
+
+%token <str> ID NUM
+%type  <str> E S
+
+%left '+' '-'
+%left '*' '/'
+%right '='
+
+%%
+
+S : ID '=' E    { printf("%s = t%d\n", $1, temp - 1); }
+  ;
+
+E : E '+' E     { printf("t%d = t%d + t%d\n", temp, temp - 2, temp - 1); temp++; }
+  | E '-' E     { printf("t%d = t%d - t%d\n", temp, temp - 2, temp - 1); temp++; }
+  | E '*' E     { printf("t%d = t%d * t%d\n", temp, temp - 2, temp - 1); temp++; }
+  | E '/' E     { printf("t%d = t%d / t%d\n", temp, temp - 2, temp - 1); temp++; }
+  | ID          { printf("t%d = %s\n", temp, $1); temp++; }
+  | NUM         { printf("t%d = %s\n", temp, $1); temp++; }
+  ;
+
+%%
+
+int main()
+{
+    printf("Enter an arithmetic expression (e.g. a = b + c * d):\n");
+    yyparse();
+    return 0;
+}
+
+int yyerror(const char *s)
+{
+    printf("Error: %s\n", s);
+    return 0;
+}
